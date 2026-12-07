@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  最後更新：2026-11-28 14:39 台北時間
-  誰幫忙的：T3 Code／Codex
-  修改摘要：公開首頁加入短影音分類、10 個子分類篩選及抽點子選項
+  最後更新：2026-12-08 02:46 台北時間
+  誰幫忙的：T3 Code（甲骨文主機）／Claude
+  修改摘要：坎城頁的分頁編號改成新試算表的（12-07 換新檔後坎城頁讀不到）；12-07 網頁資料 CSV 改讀新試算表、移除語意推薦按鈕
 -->
 <html lang="zh-TW">
 <head>
@@ -2200,7 +2200,6 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
     var ideaSortDir = 'desc';     // 'asc' | 'desc'
     var listTagFilter = '';
     // 用來在切換模式時知道該重新渲染什麼
-    var latestSemanticPayload = null;
     var currentViewKind = 'latest'; // 'latest' | 'search' | 'random'：切換分類時知道要重畫哪個畫面
 
     // ===== 分類（行銷案例／社群靈感／短影音）與短影音子分類 =====
@@ -2208,7 +2207,7 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
     var CATEGORY_KEYS = { all: '', marketing: '行銷案例', social: '社群靈感', short_video: '短影音' };
     var CATEGORY_BADGE_CLASS = { '行銷案例': 'cat-badge-marketing', '社群靈感': 'cat-badge-social', '短影音': 'cat-badge-short-video' };
     var SHORT_VIDEO_SUBCATEGORIES = ['爆紅格式', '奇招手段', '情境短劇', '互動擴散', '視覺巧思', '音樂節奏', '街頭互動', '生活洞察', '創意製作物', '高質感'];
-    var categoryIndex = {}; // 語意推薦結果若沒帶 category（後端還沒更新），用這個從已載入的資料補
+    var categoryIndex = {}; // 搜尋結果若沒帶 category（後端還沒更新），用這個從已載入的資料補
     var currentCategory = readCategoryFromUrl();
     var currentShortVideoSub = readShortVideoSubFromUrl();
 
@@ -2367,9 +2366,6 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
 
       if (latestSearchQuery) {
         renderInitialSearchResults(latestSearchQuery, latestKeywordMatches);
-        if (latestSemanticPayload) {
-          renderSemanticRecommendations(latestSearchQuery, latestKeywordMatches, latestSemanticPayload);
-        }
       } else {
         showLatest(false);
       }
@@ -3105,40 +3101,8 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
       rerenderCurrentView();
     }
 
-    function renderSemanticNotice(title, body) {
-      return '<div class="semantic-notice"><strong>' + escapeHtml(title) + '</strong><br>' + escapeHtml(body) + '</div>';
-    }
-
     function getItemIdentity(item) {
       return (item.source || '') + '||' + (item.summary || '') + '||' + (item.author || '');
-    }
-
-    function buildSemanticItems(keywordMatches, semanticPayload) {
-      var semanticItems = [];
-      var notices = [];
-
-      if (semanticPayload) {
-        if (semanticPayload.fallbackUsed) {
-          notices.push(renderSemanticNotice('語意推薦暫時不可用', semanticPayload.message || '這次先只顯示關鍵字比對結果。'));
-        } else if (semanticPayload.results && semanticPayload.results.length > 0) {
-          var keywordIds = {};
-          for (var k = 0; k < keywordMatches.length; k++) {
-            keywordIds[getItemIdentity(keywordMatches[k])] = true;
-          }
-          for (var s = 0; s < semanticPayload.results.length; s++) {
-            var semanticItem = semanticPayload.results[s];
-            if (!matchesCurrentCategory(semanticItem)) continue; // 選了分類就只推薦該分類
-            if (!keywordIds[getItemIdentity(semanticItem)]) {
-              semanticItems.push(semanticItem);
-            }
-          }
-        }
-      }
-
-      return {
-        items: semanticItems,
-        notices: notices
-      };
     }
 
     function renderResultSection(config) {
@@ -3166,7 +3130,6 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
         latestVisibleCount = LATEST_INITIAL_COUNT;
         // 回到首頁狀態時清除搜尋上下文
         latestSearchQuery = '';
-        latestSemanticPayload = null;
       }
       var latestEntries = getLatestEntries();
       if (latestEntries.length === 0) {
@@ -3247,11 +3210,6 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
         } else {
           listHtml += renderListView(currentResults);
         }
-        listHtml += '<section class="result-section" id="semanticSection">'
-          + '<div class="result-section-title">或你可能想看這些</div>'
-          + '<div class="result-section-copy">這些推薦會額外使用 Gemini 語意搜尋。想看概念接近的點子時，再手動載入就好。</div>'
-          + '<button class="semantic-cta" id="semanticLoadBtn" type="button" onclick="loadSemanticRecommendations()">✨ 看語意推薦</button>'
-          + '</section>';
         resultsEl.innerHTML = listHtml;
         return;
       }
@@ -3268,102 +3226,7 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
         html += '<div class="empty-state">找不到符合「' + escapeHtml(query) + '」的關鍵字結果</div>';
       }
 
-      html += '<section class="result-section" id="semanticSection">'
-        + '<div class="result-section-title">或你可能想看這些</div>'
-        + '<div class="result-section-copy">這些推薦會額外使用 Gemini 語意搜尋。想看概念接近的點子時，再手動載入就好。</div>'
-        + '<button class="semantic-cta" id="semanticLoadBtn" type="button" onclick="loadSemanticRecommendations()">✨ 看語意推薦</button>'
-        + '</section>';
       resultsEl.innerHTML = html;
-    }
-
-    function renderSemanticRecommendations(query, keywordMatches, semanticPayload) {
-      // 記住 payload 以便切換模式時可重新渲染
-      latestSemanticPayload = semanticPayload;
-
-      var normalized = buildSemanticItems(keywordMatches, semanticPayload);
-      var semanticItems = normalized.items.slice(0, 5);
-      var notices = normalized.notices;
-
-      if (notices.length > 0) {
-        statusEl.innerHTML = notices.join('') + '<div class="section-heading">搜尋「' + escapeHtml(query) + '」' + categoryHeadingLabel() + '</div>';
-      }
-
-      // ===== List mode =====
-      if (viewMode === 'list') {
-        // 將 semantic 結果合併進 currentResults（以 keyword 為基底）
-        var combined = keywordMatches.slice();
-        for (var s = 0; s < semanticItems.length; s++) combined.push(semanticItems[s]);
-        currentResults = combined;
-
-        var listHtml = renderListView(currentResults);
-        // Semantic 區塊 — 顯示載入狀態文字（不再顯示按鈕，因為已載入）
-        var ctaHtml = '<div class="result-section-title">或你可能想看這些</div>';
-        if (semanticItems.length > 0) {
-          ctaHtml += '<div class="result-section-copy">語意推薦的 ' + semanticItems.length + ' 則點子已合併到上方列表。</div>';
-        } else if (semanticPayload && semanticPayload.semanticStatus === 'NO_RESULTS') {
-          ctaHtml += '<div class="result-section-copy">這次語意搜尋沒有找到足夠接近的推薦結果，所以先保留關鍵字比對結果。</div>';
-        } else {
-          ctaHtml += '<div class="result-section-copy">這次暫時沒有額外的語意推薦結果。</div>';
-        }
-        listHtml += '<section class="result-section" id="semanticSection">' + ctaHtml + '</section>';
-        resultsEl.innerHTML = listHtml;
-        return;
-      }
-
-      // ===== Card mode (既有行為) =====
-      var semanticSection = document.getElementById('semanticSection');
-      if (!semanticSection) return;
-      var sectionHtml = '<div class="result-section-title">或你可能想看這些</div>';
-      if (semanticItems.length > 0) {
-        var startIndex = currentResults.length;
-        currentResults = currentResults.concat(semanticItems);
-        sectionHtml += '<div class="result-section-copy">這些結果不一定用了相同字詞，但概念上和你的需求接近，例如互動感、教育性、工具型體驗或策略方向相似。</div>';
-        sectionHtml += '<div class="card-grid">';
-        for (var i = 0; i < semanticItems.length; i++) {
-          sectionHtml += renderCard(semanticItems[i], startIndex + i);
-        }
-        sectionHtml += '</div>';
-      } else if (semanticPayload && semanticPayload.semanticStatus === 'NO_RESULTS') {
-        sectionHtml += '<div class="result-section-copy">這次語意搜尋沒有找到足夠接近的推薦結果，所以先保留關鍵字比對結果。</div>';
-      } else {
-        sectionHtml += '<div class="result-section-copy">這次暫時沒有額外的語意推薦結果。</div>';
-      }
-      semanticSection.innerHTML = sectionHtml;
-    }
-
-    function setSemanticSectionLoading() {
-      var semanticSection = document.getElementById('semanticSection');
-      if (!semanticSection) return;
-      semanticSection.innerHTML =
-        '<div class="result-section-title">或你可能想看這些</div>'
-        + '<div class="result-section-copy">正在整理概念接近的點子推薦...</div>'
-        + '<div class="loading" style="padding: 16px 0 0;"><div class="loading-spinner"></div><div>語意推薦載入中</div></div>';
-    }
-
-    function loadSemanticRecommendations() {
-      if (!latestSearchQuery) return;
-      activeSearchToken++;
-      var searchToken = activeSearchToken;
-      setSemanticSectionLoading();
-
-      // 選了分類時多要一些結果，篩掉另一類後才夠推薦
-      var semanticLimit = currentCategory === 'all' ? 10 : 30;
-      fetch(GAS_URL + '?action=semantic-search&q=' + encodeURIComponent(latestSearchQuery) + '&limit=' + semanticLimit)
-        .then(function(res) {
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          return res.json();
-        })
-        .then(function(payload) {
-          if (searchToken !== activeSearchToken) return;
-          renderSemanticRecommendations(latestSearchQuery, latestKeywordMatches, payload || null);
-        })
-        .catch(function() {
-          if (searchToken !== activeSearchToken) return;
-          renderSemanticRecommendations(latestSearchQuery, latestKeywordMatches, {
-            fallbackUsed: true,
-            message: '語意搜尋目前不可用，可能是 Gemini API 額度暫時用完，或語意索引尚未就緒。'
-          });
-        });
     }
 
     function doSearch() {
@@ -3449,10 +3312,6 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
         html += '<button type="button" class="modal-edit" onclick="onEditClick()" aria-label="編輯">✏️ 編輯</button>';
       }
       html += '<div class="modal-summary">' + escapeHtml(item.summary || '') + '</div>';
-
-      if (item._semantic && typeof item._semantic.score === 'number') {
-        html += '<div class="semantic-notice" style="margin-top:0;"><strong>語意搜尋命中</strong><br>相似度參考分數：' + escapeHtml(String(item._semantic.score)) + '</div>';
-      }
 
       // 所有圖片
       if (item.image) {
