@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
-  最後更新：2026-12-08 02:46 台北時間
+  最後更新：2026-12-29 02:00 台北時間
   誰幫忙的：T3 Code（甲骨文主機）／Claude
-  修改摘要：坎城頁的分頁編號改成新試算表的（12-07 換新檔後坎城頁讀不到）；12-07 網頁資料 CSV 改讀新試算表、移除語意推薦按鈕
+  修改摘要：坎城圖書館判斷資料有沒有更新時改比整份內容，不會再把中間改過的資料當成沒變
 -->
 <html lang="zh-TW">
 <head>
@@ -3787,7 +3787,12 @@ p.cl-muted { margin: 0; font-size: var(--fs-body); font-weight: var(--fw-regular
         }
         return Promise.all([read(CANNES_GIDS.works), read(CANNES_GIDS.awards), optional(CANNES_GIDS.categories), optional(CANNES_GIDS.subcategories)]);
       }).then(function(texts) {
-        var signature = texts.map(function(t) { return t.length + ':' + t.slice(-200); }).join('|');
+        // 2026-12-29：整份內容算指紋（原本只看長度和最後 200 字，中間改了同字數的字會被當成沒變）
+        var signature = 'v2|' + texts.map(function(t) {
+          var h = 2166136261;
+          for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+          return t.length + ':' + (h >>> 0);
+        }).join('|');
         if (cannesLoaded && signature === shownSignature) return;
         applyCannesTables(texts.map(csvObjects));
         cacheSet(CANNES_CACHE_KEY, { savedAt: Date.now(), signature: signature, texts: texts });
